@@ -30,7 +30,7 @@ jobs:
           context: .
           file: ./Dockerfile
           push: true
-          tags: ${{ steps.metadata.outputs.tags }}
+          tags: ${{ steps.metadata.outputs.tags }},delilahm/gadget4:latest
           labels: ${{ steps.metadata.outputs.labels }}
           build-args: |
             GPAT=${{ secrets.GPAT }}
