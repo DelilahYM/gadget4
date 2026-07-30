@@ -1,35 +1,40 @@
-FROM ubuntu:24.04
+FROM rosettacommons/rosetta:mpi-420
 
 # Author label
-LABEL maintainer="Yucheng Zhang <Yucheng.Zhang@tufts.edu>"
+LABEL maintainer="Delilah Maloney <Delilah.Maloney@tufts.edu>"
 
 # Help message
-LABEL description="This container contains miniforge installed on ubuntu:24.04."
+LABEL description="This container contains GADGET-4 installed based with rosetta image"
 
-# Set environment variables
-ENV PATH=/opt/miniforge/bin:$PATH \
-    LANG=en_US.UTF-8 \
-    LC_ALL=en_US.UTF-8
-    
-# Download and install Anaconda
-RUN apt-get update && apt-get upgrade -y \
-    && apt-get install -y --no-install-recommends build-essential wget git ca-certificates locales \
-    && locale-gen en_US.UTF-8 \
-    && update-locale LANG=en_US.UTF-8 \
-    && apt-get clean && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    git \
+    libgsl-dev \
+    libfftw3-dev \
+    libfftw3-mpi-dev \
+    libhdf5-mpi-dev \
+    libgmp-dev \
+    libhwloc-dev \
+    pkg-config \
+    && rm -rf /var/lib/apt/lists/*
 
-RUN wget https://github.com/conda-forge/miniforge/releases/download/25.3.1-0/Miniforge3-25.3.1-0-Linux-x86_64.sh \
-    && bash Miniforge3-25.3.1-0-Linux-x86_64.sh  -b -p /opt/miniforge \
-    && rm -f Miniforge3-25.3.1-0-Linux-x86_64.sh
+# Fail fast if the base image doesn't actually expose an MPI compiler wrapper.
+RUN command -v mpicc && command -v mpirun
 
-# Update conda and clean
-RUN conda update --all \
-    && conda clean --all --yes \
-    && rm -rf /root/.cache/pip
+ENV GADGET4_DIR=/opt/gadget4
+WORKDIR ${GADGET4_DIR}
 
-# Update some common python packages
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-    
-# Set default shell to bash
-SHELL ["/bin/bash", "-c"]
+RUN git clone https://gitlab.mpcdf.mpg.de/vrs/gadget4.git . \
+    && git submodule update --init --recursive
+
+# Start from the bundled example config; override by mounting/copying your own
+# Config.sh and Makefile.systype before building for a real simulation setup.
+RUN cp Template-config/Config.sh Config.sh \
+    && cp Template-config/Makefile.systype Makefile.systype
+
+RUN make -j"$(nproc)"
+
+ENV PATH="${GADGET4_DIR}:${PATH}"
+
+ENTRYPOINT ["mpirun", "--allow-run-as-root", "/opt/gadget4/Gadget4"]
+CMD ["--help"]
